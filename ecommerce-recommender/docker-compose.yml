@@ -1,0 +1,52 @@
+# Start everything:   docker compose up -d --build
+# Open the store:     http://localhost:8080
+# With local AI too:  docker compose --profile ollama up -d --build
+#                     docker compose exec ollama ollama pull llama3.2:3b
+#                     (and set AI_BASE_URL=http://ollama:11434/v1 in .env)
+services:
+  web:
+    build: .
+    ports:
+      - "8080:80"
+    environment:
+      DB_HOST: db
+      DB_NAME: ecommerce_recommender
+      DB_USER: shop
+      DB_PASS: shop_pass
+      APP_DEBUG: ${APP_DEBUG:-0}
+      AI_PROVIDER: ${AI_PROVIDER:-ollama}
+      AI_BASE_URL: ${AI_BASE_URL:-http://host.docker.internal:11434/v1}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: ecommerce_recommender
+      MYSQL_USER: shop
+      MYSQL_PASSWORD: shop_pass
+      MYSQL_ROOT_PASSWORD: root_pass
+    volumes:
+      - dbdata:/var/lib/mysql
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./database/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot_pass"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  ollama:
+    image: ollama/ollama
+    profiles: ["ollama"]
+    volumes:
+      - ollama:/root/.ollama
+
+volumes:
+  dbdata:
+  ollama:
